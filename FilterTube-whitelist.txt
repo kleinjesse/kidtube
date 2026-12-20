@@ -1,14 +1,14 @@
 # FilterTube 75-Channel Master Whitelist (Ages 3-10)
 # Format: Name | @handle   (the app only reads the @handle; the name is for you)
-# Lines marked CHECK are handles I wasn't sure of - confirm them in the app's import preview.
+# Lines marked CHECK are the least certain - confirm the channel names in the app's import preview.
 
 # 1. Core Kids Science & How Things Work
 SciShow Kids | @scishowkids
 Crash Course Kids | @crashcoursekids
 Peekaboo Kidz (Dr. Binocs) | @PeekabooKidz
-Maddie's Do You Know? | @MaddiesDoYouKnow | CHECK
+Maddie's Do You Know? | @MaddiesDoYouKnow
 Mystery Doug (on the Mystery Science channel) | https://www.youtube.com/c/MysteryDoug
-Learn Bright | @LearnBright | CHECK
+Learn Bright | https://www.youtube.com/c/LearnBright
 FreeSchool | @freeschool
 Homeschool Pop | @HomeschoolPop
 Operation Ouch! | @OperationOuch
@@ -33,7 +33,7 @@ Gecko's Garage | @GeckosGarage
 # How It's Made - many look-alike channels, no verified official one, not added.
 LEGO | https://www.youtube.com/user/LEGO | CHECK
 Wintergatan | @wintergatan
-Mustard | @mustard | CHECK
+Mustard | UC1ZBQ-F-yktYD4m5AzM6pww
 The B1M | @TheB1M
 Found And Explained | @FoundAndExplained
 Primitive Technology | @PrimitiveTechnology
@@ -41,12 +41,12 @@ Primitive Technology | @PrimitiveTechnology
 # 4. Hands-On Experiments & Kitchen-Table Physics
 TheDadLab | @TheDadLab
 Homemade Science with Bruce Yeany | @YeanyScience
-WhizKidScience | @WhizKidScience | CHECK
-Steve Spangler Science | @SpanglerScienceTV | CHECK
+WhizKidScience | UC2-K-dU4h3D3rk-CAZ0eBzQ
+Steve Spangler Science | https://www.youtube.com/user/SpanglerScienceTV
 The Action Lab | @TheActionLab
 brusspup | @brusspup
 The Slow Mo Guys | @theslowmoguys
-Sick Science! | @sickscience | CHECK
+Sick Science! | @sickscience
 TinkerLab | UCZxrfiMHHYjdkTeXeFKazeg
 Arvind Gupta Toys | @arvindguptatoys
 
@@ -54,7 +54,7 @@ Arvind Gupta Toys | @arvindguptatoys
 This Old Tony | @ThisOldTony
 Alec Steele | @AlecSteele
 Laura Kampf | @LauraKampf
-I Like To Make Stuff | @ilikemakingstuff | CHECK
+I Like To Make Stuff | @iliketomakestuff
 Simone Giertz | @simonegiertz
 Clickspring | @Clickspring
 my mechanics | @mymechanics
@@ -64,7 +64,7 @@ Matthias Wandel | @matthiaswandel
 
 # 6. Space, Aerospace & Astronomy
 NASA | @NASA
-NASA STEM | @NASASTEM | CHECK
+Learn With NASA (NASA STEM) | https://www.youtube.com/c/NASASTEM
 Scott Manley | @scottmanley
 Everyday Astronaut | @EverydayAstronaut
 SpaceX | @SpaceX
@@ -78,9 +78,9 @@ Smithsonian's National Zoo | @SmithsonianNZP
 Brave Wilderness | @BraveWilderness
 BBC Earth | @bbcearth
 Deep Look (KQED) | @KQEDDeepLook
-Journey to the Microcosmos | @journeytomicro | CHECK
+Journey to the Microcosmos | @journeytomicro
 Monterey Bay Aquarium | @MontereyBayAquarium
-Cornell Lab of Ornithology | @CornellLab | CHECK
+Cornell Lab of Ornithology | @cornell_lab
 
 # 8. General Curiosity, Math & Calm Entertainment
 Veritasium | @veritasium
