@@ -22,27 +22,33 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
-private class Bridge(val onEnded: () -> Unit, val onError: (Int) -> Unit) {
+private class Bridge(val onEnded: () -> Unit, val onError: (Int) -> Unit, val onState: (String) -> Unit) {
     private val h = Handler(Looper.getMainLooper())
     @JavascriptInterface fun ended() { h.post(onEnded) }
     @JavascriptInterface fun error(code: Int) { h.post { onError(code) } }
+    @JavascriptInterface fun status(text: String) { h.post { onState(text) } }
 }
 
 private fun html(id: String) = """
-<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{width:100%;height:100%}</style></head>
-<body><div id="p"></div>
+<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+html,body{height:100%;width:100%;margin:0;padding:0;background-color:#000;overflow:hidden;position:absolute}
+iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}
+</style></head>
+<body><div id="player"></div>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
 var player;
 function onYouTubeIframeAPIReady(){
-  player = new YT.Player('p',{width:'100%',height:'100%',videoId:'$id',
-    playerVars:{autoplay:1,rel:0,playsinline:1,fs:0,iv_load_policy:3,modestbranding:1,cc_load_policy:0},
+  Android.status('api ready');
+  player = new YT.Player('player',{height:'100%',width:'100%',videoId:'$id',
+    playerVars:{autoplay:1,rel:0,playsinline:1,fs:0,iv_load_policy:3,modestbranding:1,cc_load_policy:0,controls:1},
     events:{
-      onReady:function(e){e.target.playVideo();},
-      onStateChange:function(e){ if(e.data===0) Android.ended(); },
+      onReady:function(e){Android.status('player ready'); e.target.playVideo();},
+      onStateChange:function(e){ Android.status('state '+e.data); if(e.data===0) Android.ended(); },
       onError:function(e){ Android.error(e.data); }
     }});
 }
@@ -56,6 +62,7 @@ function seek(d){ if(!player) return; player.seekTo(player.getCurrentTime()+d,tr
 fun PlayerScreen(videos: List<Video>, start: Int, onClose: () -> Unit) {
     var index by remember { mutableIntStateOf(start) }
     var errorCode by remember { mutableStateOf<Int?>(null) }
+    var status by remember { mutableStateOf("loading...") }
     val webRef = remember { mutableStateOf<WebView?>(null) }
     val focus = remember { FocusRequester() }
     val video = videos[index]
@@ -90,7 +97,7 @@ fun PlayerScreen(videos: List<Video>, start: Int, onClose: () -> Unit) {
                     WebView(ctx).apply {
                         isFocusable = false
                         isFocusableInTouchMode = false
-                        setBackgroundColor(android.graphics.Color.BLACK)
+                        setLayerType(View.LAYER_TYPE_HARDWARE, null)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.mediaPlaybackRequiresUserGesture = false
@@ -99,16 +106,22 @@ fun PlayerScreen(videos: List<Video>, start: Int, onClose: () -> Unit) {
                         // Keep the child inside the player: block every top-level navigation.
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true
+                            override fun onReceivedError(v: WebView, r: WebResourceRequest, e: android.webkit.WebResourceError) {
+                                if (r.isForMainFrame) status = "web error ${e.errorCode}"
+                            }
                         }
-                        addJavascriptInterface(Bridge({ next() }, { errorCode = it }), "Android")
+                        webChromeClient = android.webkit.WebChromeClient()
+                        addJavascriptInterface(Bridge({ next() }, { errorCode = it; status = "error $it" }, { status = it }), "Android")
                         val safeId = video.id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
-                        loadDataWithBaseURL("https://${ctx.packageName}/", html(safeId), "text/html", "utf-8", null)
+                        loadDataWithBaseURL("https://www.youtube.com", html(safeId), "text/html", "utf-8", null)
                         webRef.value = this
                     }
                 },
                 onRelease = { it.stopLoading(); it.loadUrl("about:blank"); it.destroy(); if (webRef.value === it) webRef.value = null },
             )
         }
+        Text(status, color = Color(0x99FFFFFF), fontSize = 11.sp,
+            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp))
         errorCode?.let {
             Column(
                 Modifier.fillMaxSize().background(Color(0xCC000000)),
