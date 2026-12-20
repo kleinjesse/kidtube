@@ -1,14 +1,11 @@
 package com.kidtube.app
 
-import android.util.Xml
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import org.json.JSONObject
-import org.xmlpull.v1.XmlPullParser
-import java.io.StringReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -40,31 +37,23 @@ object YouTube {
         }
     }
 
+    private fun unescape(t: String) = t.trim()
+        .replace(Regex("&#(\\d+);")) { it.groupValues[1].toInt().toChar().toString() }
+        .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
+
     fun feed(channelId: String): Feed {
         val xml = httpGet("https://www.youtube.com/feeds/videos.xml?channel_id=$channelId")
-        val p = Xml.newPullParser()
-        p.setInput(StringReader(xml))
-        var channelTitle: String? = null
-        var inEntry = false
-        var id = ""; var title = ""; var pub = ""
-        val raw = mutableListOf<Triple<String, String, String>>()
-        var ev = p.eventType
-        while (ev != XmlPullParser.END_DOCUMENT) {
-            if (ev == XmlPullParser.START_TAG) {
-                when (p.name) {
-                    "entry" -> { inEntry = true; id = ""; title = ""; pub = "" }
-                    "title" -> { val t = p.nextText(); if (inEntry) title = t else if (channelTitle == null) channelTitle = t }
-                    "yt:videoId" -> id = p.nextText()
-                    "published" -> if (inEntry) pub = p.nextText()
-                }
-            } else if (ev == XmlPullParser.END_TAG && p.name == "entry") {
-                inEntry = false
-                if (id.isNotEmpty()) raw += Triple(id, title, pub.take(10))
-            }
-            ev = p.next()
-        }
-        val ct = channelTitle ?: channelId
-        return Feed(ct, raw.map { Video(it.first, it.second, channelId, ct, it.third) })
+        val firstEntry = xml.indexOf("<entry>").let { if (it < 0) xml.length else it }
+        val channelTitle = Regex("<title>(.*?)</title>", RegexOption.DOT_MATCHES_ALL)
+            .find(xml.substring(0, firstEntry))?.groupValues?.get(1)?.let(::unescape) ?: channelId
+        val videos = Regex("<entry>(.*?)</entry>", RegexOption.DOT_MATCHES_ALL).findAll(xml).mapNotNull { m ->
+            val e = m.groupValues[1]
+            val id = Regex("<yt:videoId>(.*?)</yt:videoId>").find(e)?.groupValues?.get(1) ?: return@mapNotNull null
+            val title = Regex("<title>(.*?)</title>", RegexOption.DOT_MATCHES_ALL).find(e)?.groupValues?.get(1)?.let(::unescape) ?: ""
+            val pub = Regex("<published>(.*?)</published>").find(e)?.groupValues?.get(1)?.take(10) ?: ""
+            Video(id.trim(), title, channelId, channelTitle, pub)
+        }.toList()
+        return Feed(channelTitle, videos)
     }
 
     /** Full upload history, 50 per page. Needs a YouTube Data API v3 key. */
