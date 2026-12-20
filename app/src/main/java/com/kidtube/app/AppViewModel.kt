@@ -19,6 +19,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var feeds by mutableStateOf<Map<String, List<Video>>>(emptyMap())
     var loading by mutableStateOf(false)
     var failedChannels by mutableStateOf(0)
+    var lastError by mutableStateOf<String?>(null)
     var selected by mutableStateOf<String?>(null)
     var screen by mutableStateOf<Screen>(Screen.Home)
 
@@ -42,12 +43,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             loading = true
             val results = list.map { ch ->
-                async(Dispatchers.IO) { ch.id to runCatching { YouTube.feedAny(ch.id, apiKey).videos }.getOrNull() }
+                async(Dispatchers.IO) { ch.id to runCatching { YouTube.feedAny(ch.id, apiKey).videos } }
             }.awaitAll()
             val merged = feeds.toMutableMap()
-            results.forEach { (id, v) -> if (v != null) merged[id] = v }
+            results.forEach { (id, r) -> r.getOrNull()?.let { merged[id] = it } }
             feeds = merged
-            failedChannels = results.count { it.second == null }
+            failedChannels = results.count { it.second.isFailure }
+            lastError = results.firstNotNullOfOrNull { it.second.exceptionOrNull()?.message }
             loading = false
         }
     }

@@ -123,15 +123,25 @@ object YouTube {
         error("no channel id in page")
     }
 
-    /** Feed from RSS; if that fails and an API key exists, fall back to the API. */
-    fun feedAny(channelId: String, apiKey: String): Feed =
-        try {
-            feed(channelId)
-        } catch (e: Exception) {
-            if (apiKey.isBlank()) throw e
-            val p = uploads(channelId, "", apiKey, null)
-            Feed(p.title.ifBlank { channelId }, p.videos.take(20))
+    /** Videos for a channel. With an API key: official API first, RSS as backup. Empty counts as failure. */
+    fun feedAny(channelId: String, apiKey: String): Feed {
+        if (apiKey.isBlank()) {
+            val f = feed(channelId)
+            if (f.videos.isEmpty()) error("feed had no videos")
+            return f
         }
+        var apiErr: String? = null
+        try {
+            val p = uploads(channelId, "", apiKey, null)
+            if (p.videos.isNotEmpty()) return Feed(p.title.ifBlank { channelId }, p.videos.take(20))
+            apiErr = "API returned no videos"
+        } catch (e: Exception) {
+            apiErr = e.message
+        }
+        val f = try { feed(channelId) } catch (e: Exception) { error("API: $apiErr; feed: ${e.message}") }
+        if (f.videos.isEmpty()) error("API: $apiErr; feed empty")
+        return f
+    }
 
     private fun resolveOne(r: Ref, key: String): Channel {
         val errs = mutableListOf<String>()
