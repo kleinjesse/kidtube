@@ -43,13 +43,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             loading = true
             val results = list.map { ch ->
-                async(Dispatchers.IO) { ch.id to runCatching { YouTube.feedAny(ch.id, apiKey).videos } }
+                async(Dispatchers.IO) { ch to runCatching { YouTube.feedAny(ch.id, apiKey).videos } }
             }.awaitAll()
             val merged = feeds.toMutableMap()
-            results.forEach { (id, r) -> r.getOrNull()?.let { merged[id] = it } }
+            results.forEach { (ch, r) -> r.getOrNull()?.let { merged[ch.id] = it } }
             feeds = merged
             failedChannels = results.count { it.second.isFailure }
-            lastError = results.firstNotNullOfOrNull { it.second.exceptionOrNull()?.message }
+            lastError = results.filter { it.second.isFailure }.joinToString(" | ") { "${it.first.title}: ${it.second.exceptionOrNull()?.message}" }.ifBlank { null }
             loading = false
         }
     }

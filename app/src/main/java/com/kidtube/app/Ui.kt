@@ -150,7 +150,7 @@ fun HomeScreen(vm: AppViewModel) {
             }
         }
         if (vm.failedChannels > 0 && !vm.loading) {
-            Text("${vm.failedChannels} channel(s) couldn't load: ${vm.lastError?.take(160) ?: "unknown error"}",
+            Text("${vm.failedChannels} channel(s) couldn't load: ${vm.lastError?.take(300) ?: "unknown error"}",
                 Modifier.padding(horizontal = 20.dp, vertical = 4.dp), color = Color(0xFFFFB74D), style = MaterialTheme.typography.bodySmall)
         }
         if (list.isEmpty()) {
