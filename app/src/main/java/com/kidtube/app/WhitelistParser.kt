@@ -26,6 +26,7 @@ object WhitelistParser {
         for (raw in text.lineSequence()) {
             val line = raw.trim()
             if (line.isEmpty() || line.startsWith("#") || line.startsWith("//")) continue
+            if (Regex("(?i)^\\W*api[ _-]?key\\b").containsMatchIn(line)) continue
             val found = mutableListOf<Ref>()
             idRe.findAll(line).forEach { found += Ref.Id(it.value) }
             if (found.isEmpty()) {

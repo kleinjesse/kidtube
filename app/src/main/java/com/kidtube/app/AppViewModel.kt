@@ -79,14 +79,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun startImport(text: String) {
         viewModelScope.launch {
             importBusy = true; importMessage = null
-            // Optional line in the document:  apikey: AIza...   (sets the YouTube API key on this device)
-            Regex("(?im)^\\s*api[ _-]?key\\s*[:=]\\s*(AIza[A-Za-z0-9_-]{35})\\s*$").find(text)?.let { saveApiKey(it.groupValues[1]) }
+            // Optional line in the document:  apikey: AIza...   (saved on this device)
+            val keyMatch = Regex("(?i)api[ _-]?key\\s*[:=]\\s*[\"'\\u201c\\u201d]?(AIza[A-Za-z0-9_-]{30,})").find(text)
+            keyMatch?.let { saveApiKey(it.groupValues[1]) }
             val parsed = WhitelistParser.parse(text)
             if (parsed.refs.isEmpty()) {
-                importMessage = "No channels found in that document. Use channel IDs (UC…), @handles or youtube.com channel links, one per line."
+                if (keyMatch != null) importMessage = "API key saved on this device, but no channels were found in that document." else importMessage = "No channels found in that document. Use channel IDs (UC…), @handles or youtube.com channel links, one per line."
             } else {
                 val r = YouTube.resolve(parsed.refs, apiKey)
                 importPreview = ImportPreview(r.channels, r.failed + parsed.unrecognized.map { "Ignored line: $it" })
+                if (keyMatch != null) importMessage = "API key saved on this device."
             }
             importBusy = false
         }
