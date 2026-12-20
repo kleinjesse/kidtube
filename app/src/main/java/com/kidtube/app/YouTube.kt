@@ -14,7 +14,7 @@ import java.net.URL
 import java.net.URLEncoder
 
 data class Feed(val title: String, val videos: List<Video>)
-data class UploadsPage(val videos: List<Video>, val next: String?)
+data class UploadsPage(val videos: List<Video>, val next: String?, val title: String = "")
 data class Resolved(val channels: List<Channel>, val failed: List<String>)
 
 /**
@@ -76,33 +76,93 @@ object YouTube {
         val j = JSONObject(httpGet(url))
         val items = j.getJSONArray("items")
         val out = mutableListOf<Video>()
+        var owner = channelTitle
         for (i in 0 until items.length()) {
             val s = items.getJSONObject(i).getJSONObject("snippet")
+            if (owner.isBlank()) owner = s.optString("videoOwnerChannelTitle")
             val title = s.getString("title")
             if (title == "Private video" || title == "Deleted video") continue
             out += Video(
-                s.getJSONObject("resourceId").getString("videoId"), title, channelId, channelTitle,
+                s.getJSONObject("resourceId").getString("videoId"), title, channelId, owner,
                 s.optString("publishedAt").take(10),
             )
         }
-        return UploadsPage(out, j.optString("nextPageToken").ifEmpty { null })
+        val fixed = if (channelTitle.isBlank()) out.map { it.copy(channelTitle = owner) } else out
+        return UploadsPage(fixed, j.optString("nextPageToken").ifEmpty { null }, owner)
     }
 
-    private fun channelIdFromPage(url: String): String {
+    private fun httpPost(url: String, body: String): String {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 15_000
+        c.readTimeout = 20_000
+        c.requestMethod = "POST"
+        c.doOutput = true
+        c.setRequestProperty("User-Agent", UA)
+        c.setRequestProperty("Content-Type", "application/json")
+        c.setRequestProperty("Cookie", "CONSENT=YES+1; SOCS=CAI")
+        try {
+            c.outputStream.use { it.write(body.toByteArray()) }
+            if (c.responseCode !in 200..299) error("HTTP ${c.responseCode}")
+            return c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** YouTube's own URL resolver (what the website uses). */
+    private fun idViaResolver(url: String): String {
+        val body = JSONObject().put(
+            "context",
+            JSONObject().put("client", JSONObject().put("clientName", "WEB").put("clientVersion", "2.20240101.00.00").put("hl", "en").put("gl", "US")),
+        ).put("url", url).toString()
+        val j = JSONObject(httpPost("https://www.youtube.com/youtubei/v1/navigation/resolve_url?prettyPrint=false", body))
+        val id = j.getJSONObject("endpoint").getJSONObject("browseEndpoint").getString("browseId")
+        if (!id.startsWith("UC")) error("unexpected id")
+        return id
+    }
+
+    private fun idViaApi(handle: String, key: String): String {
+        val url = "https://www.googleapis.com/youtube/v3/channels?part=id&forHandle=%40$handle&key=${URLEncoder.encode(key, "UTF-8")}"
+        return JSONObject(httpGet(url)).getJSONArray("items").getJSONObject(0).getString("id")
+    }
+
+    private fun idViaPage(url: String): String {
         val html = httpGet(url, 1_500_000)
         Regex("rel=\"canonical\" href=\"https://www\\.youtube\\.com/channel/(UC[\\w-]{22})").find(html)?.let { return it.groupValues[1] }
         Regex("\"externalId\":\"(UC[\\w-]{22})\"").find(html)?.let { return it.groupValues[1] }
         Regex("\"channelId\":\"(UC[\\w-]{22})\"").find(html)?.let { return it.groupValues[1] }
-        error("channel id not found")
+        error("no channel id in page")
     }
 
-    private fun resolveOne(r: Ref): Channel {
-        val id = when (r) {
-            is Ref.Id -> r.id
-            is Ref.Handle -> channelIdFromPage("https://www.youtube.com/@${r.handle}")
-            is Ref.Legacy -> channelIdFromPage(r.url)
+    /** Feed from RSS; if that fails and an API key exists, fall back to the API. */
+    fun feedAny(channelId: String, apiKey: String): Feed =
+        try {
+            feed(channelId)
+        } catch (e: Exception) {
+            if (apiKey.isBlank()) throw e
+            val p = uploads(channelId, "", apiKey, null)
+            Feed(p.title.ifBlank { channelId }, p.videos.take(20))
         }
-        return Channel(id, feed(id).title)
+
+    private fun resolveOne(r: Ref, key: String): Channel {
+        val errs = mutableListOf<String>()
+        fun <T> attempt(name: String, f: () -> T): T? =
+            try { f() } catch (e: Exception) { errs += "$name: ${e.message?.take(40)}"; null }
+
+        val id: String? = when (r) {
+            is Ref.Id -> r.id
+            is Ref.Handle -> {
+                val url = "https://www.youtube.com/@${r.handle}"
+                (if (key.isNotBlank()) attempt("api") { idViaApi(r.handle, key) } else null)
+                    ?: attempt("lookup") { idViaResolver(url) }
+                    ?: attempt("page") { idViaPage(url) }
+            }
+            is Ref.Legacy -> attempt("lookup") { idViaResolver(r.url) } ?: attempt("page") { idViaPage(r.url) }
+        }
+        if (id == null) error(errs.joinToString("; "))
+        val title = attempt("feed") { feedAny(id, key).title }
+            ?: throw IllegalStateException("found $id but couldn't load videos (${errs.lastOrNull()})")
+        return Channel(id, title)
     }
 
     private fun label(r: Ref) = when (r) {
@@ -111,14 +171,19 @@ object YouTube {
         is Ref.Legacy -> r.url
     }
 
-    suspend fun resolve(refs: List<Ref>): Resolved = coroutineScope {
+    suspend fun resolve(refs: List<Ref>, apiKey: String): Resolved = coroutineScope {
         val gate = Semaphore(4)
         val results = refs.map { r ->
-            async(kotlinx.coroutines.Dispatchers.IO) { gate.withPermit { r to runCatching { resolveOne(r) }.getOrNull() } }
+            async(kotlinx.coroutines.Dispatchers.IO) {
+                gate.withPermit {
+                    try { Triple(r, resolveOne(r, apiKey), null as String?) }
+                    catch (e: Exception) { Triple(r, null as Channel?, e.message ?: "error") }
+                }
+            }
         }.awaitAll()
         Resolved(
             results.mapNotNull { it.second }.distinctBy { it.id },
-            results.filter { it.second == null }.map { "Couldn't find channel: ${label(it.first)}" },
+            results.filter { it.second == null }.map { "${label(it.first)} - ${it.third}" },
         )
     }
 }

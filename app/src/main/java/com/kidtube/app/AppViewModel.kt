@@ -40,7 +40,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             loading = true
             val results = list.map { ch ->
-                async(Dispatchers.IO) { ch.id to runCatching { YouTube.feed(ch.id).videos }.getOrNull() }
+                async(Dispatchers.IO) { ch.id to runCatching { YouTube.feedAny(ch.id, apiKey).videos }.getOrNull() }
             }.awaitAll()
             val merged = feeds.toMutableMap()
             results.forEach { (id, v) -> if (v != null) merged[id] = v }
@@ -79,11 +79,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun startImport(text: String) {
         viewModelScope.launch {
             importBusy = true; importMessage = null
+            // Optional line in the document:  apikey: AIza...   (sets the YouTube API key on this device)
+            Regex("(?im)^\\s*api[ _-]?key\\s*[:=]\\s*(AIza[A-Za-z0-9_-]{35})\\s*$").find(text)?.let { saveApiKey(it.groupValues[1]) }
             val parsed = WhitelistParser.parse(text)
             if (parsed.refs.isEmpty()) {
                 importMessage = "No channels found in that document. Use channel IDs (UC…), @handles or youtube.com channel links, one per line."
             } else {
-                val r = YouTube.resolve(parsed.refs)
+                val r = YouTube.resolve(parsed.refs, apiKey)
                 importPreview = ImportPreview(r.channels, r.failed + parsed.unrecognized.map { "Ignored line: $it" })
             }
             importBusy = false

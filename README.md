@@ -39,3 +39,8 @@ Open in Android Studio, or `ANDROID_HOME=... ./gradlew assembleDebug`. Kotlin + 
 ## Downloads
 - App (APK): https://github.com/kleinjesse/kidtube/raw/main/KidTube.apk
 - Whitelist for the app's "From link" box: https://raw.githubusercontent.com/kleinjesse/kidtube/main/FilterTube-whitelist.txt
+
+## API key from the whitelist document (optional)
+Add one line to your whitelist document and the app stores the key on the device when you import it:
+`apikey: AIza...`
+Use this only in a document you keep private (not this public repo).
