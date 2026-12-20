@@ -13,6 +13,8 @@ import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
@@ -22,8 +24,10 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -36,6 +40,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 class PlayerActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var pauseButton: Button
+    private lateinit var bar: LinearLayout
+    private var isPaused = false
+    private var swipeStartY = -1f
     private lateinit var ids: List<String>
     private var index = 0
     private val main = Handler(Looper.getMainLooper())
@@ -52,6 +59,8 @@ class PlayerActivity : Activity() {
   setInterval(function(){
     var v = document.querySelector('video');
     if (document.querySelector('.ytp-error')) { Android.error(150); return; }
+    var cc = document.querySelector('.ytp-subtitles-button');
+    if (cc && cc.getAttribute('aria-pressed') === 'true') { cc.click(); }
     if (!v) return;
     if (!v.__kt) { v.__kt = 1; v.addEventListener('ended', function(){ Android.ended(); }); }
     Android.paused(v.paused);
@@ -64,25 +73,32 @@ class PlayerActivity : Activity() {
     private inner class Bridge {
         @JavascriptInterface fun ended() { main.post { next() } }
         @JavascriptInterface fun error(code: Int) { main.post { onPlayError() } }
-        @JavascriptInterface fun paused(p: Boolean) { main.post { pauseButton.text = if (p) "▶  Play" else "❚❚  Pause" } }
+        @JavascriptInterface fun paused(p: Boolean) {
+            main.post {
+                isPaused = p
+                pauseButton.text = if (p) "▶  Play" else "❚❚  Pause"
+                if (p) showBar()
+            }
+        }
     }
 
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics)
 
     private fun kidButton(label: String, color: Int, onClick: () -> Unit): Button {
-        val bg = GradientDrawable().apply { setColor(color); cornerRadius = dp(30) }
+        val bg = GradientDrawable().apply { setColor(color); cornerRadius = dp(22) }
         return Button(this).apply {
             text = label
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             isAllCaps = false
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             background = bg
-            minHeight = dp(64).toInt()
-            minimumHeight = dp(64).toInt()
+            minHeight = dp(44).toInt()
+            minimumHeight = dp(44).toInt()
+            setPadding(dp(8).toInt(), 0, dp(8).toInt(), 0)
             setOnClickListener { onClick() }
             // Clear focus ring for TV remotes.
-            setOnFocusChangeListener { _, focused -> bg.setStroke(if (focused) dp(5).toInt() else 0, Color.WHITE) }
+            setOnFocusChangeListener { _, focused -> bg.setStroke(if (focused) dp(3).toInt() else 0, Color.WHITE) }
         }
     }
 
@@ -94,7 +110,7 @@ class PlayerActivity : Activity() {
         index = intent.getIntExtra("index", 0).coerceIn(0, (ids.size - 1).coerceAtLeast(0))
         if (ids.isEmpty()) { finish(); return }
 
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK) }
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         web = WebView(this).apply {
             isFocusable = false
             isFocusableInTouchMode = false
@@ -122,19 +138,24 @@ class PlayerActivity : Activity() {
         val backButton = kidButton("◀  Back", 0xFF8E24AA.toInt()) { prev() }
         val nextButton = kidButton("Next  ▶", 0xFF43A047.toInt()) { next() }
 
-        val bar = LinearLayout(this).apply {
+        bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setBackgroundColor(0xFF15151F.toInt())
-            setPadding(dp(8).toInt(), dp(8).toInt(), dp(8).toInt(), dp(8).toInt())
+            setBackgroundColor(0xB3101018.toInt())
+            setPadding(dp(8).toInt(), dp(6).toInt(), dp(8).toInt(), dp(14).toInt())
         }
         for (b in listOf(homeButton, backButton, pauseButton, nextButton)) {
             bar.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 setMargins(dp(6).toInt(), 0, dp(6).toInt(), 0)
             })
         }
-        root.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        // If the system bars slide in (tablet: swipe up from the bottom edge), bring our buttons back too.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            if (insets.isVisible(WindowInsetsCompat.Type.navigationBars())) showBar()
+            insets
+        }
 
         // Full screen: draw edge to edge, hide the system bars (swipe from an edge to bring them back).
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -144,16 +165,36 @@ class PlayerActivity : Activity() {
             }
         }
         setContentView(root)
-        pauseButton.requestFocus()
         play()
+        showBar()
     }
 
     private fun play() {
         val id = ids[index].filter { it.isLetterOrDigit() || it == '-' || it == '_' }
         pauseButton.text = "❚❚  Pause"
         val url = "https://www.youtube-nocookie.com/embed/$id" +
-            "?autoplay=1&rel=0&playsinline=1&fs=0&controls=1&iv_load_policy=3&modestbranding=1"
+            "?autoplay=1&rel=0&playsinline=1&fs=0&controls=1&iv_load_policy=3&modestbranding=1&cc_load_policy=0"
         web.loadUrl(url, mapOf("Referer" to "https://$packageName"))
+    }
+
+    private val hideRunnable = Runnable {
+        if (isPaused) scheduleHide()      // keep the buttons while paused
+        else if (bar.visibility == View.VISIBLE) {
+            bar.animate().alpha(0f).setDuration(250).withEndAction { bar.visibility = View.GONE }.start()
+        }
+    }
+
+    private fun scheduleHide() {
+        main.removeCallbacks(hideRunnable)
+        main.postDelayed(hideRunnable, 4000)
+    }
+
+    private fun showBar(focusPause: Boolean = false) {
+        bar.animate().cancel()
+        if (bar.visibility != View.VISIBLE) { bar.alpha = 0f; bar.visibility = View.VISIBLE }
+        bar.animate().alpha(1f).setDuration(150).start()
+        if (focusPause || (!bar.hasFocus() && currentFocus == null)) pauseButton.requestFocus()
+        scheduleHide()
     }
 
     private fun next() { if (index < ids.lastIndex) { index++; play() } else finish() }
@@ -173,7 +214,7 @@ class PlayerActivity : Activity() {
         if (e.action == KeyEvent.ACTION_DOWN) {
             when (e.keyCode) {
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
-                    web.evaluateJavascript(TOGGLE, null); return true
+                    web.evaluateJavascript(TOGGLE, null); showBar(); return true
                 }
                 KeyEvent.KEYCODE_MEDIA_REWIND -> {
                     web.evaluateJavascript("(function(){var v=document.querySelector('video'); if(v) v.currentTime=Math.max(0,v.currentTime-10);})()", null); return true
@@ -183,10 +224,32 @@ class PlayerActivity : Activity() {
                 }
                 KeyEvent.KEYCODE_MEDIA_NEXT -> { next(); return true }
                 KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { prev(); return true }
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    if (bar.visibility != View.VISIBLE || bar.alpha < 0.5f) {
+                        // Buttons are hidden: this key press just brings them back (Down arrow on the remote).
+                        showBar(focusPause = true)
+                        return true
+                    }
+                    scheduleHide()
+                }
             }
         }
         // D-pad left/right/OK move between and press the big buttons.
         return super.dispatchKeyEvent(e)
+    }
+
+    // Tablet: a swipe up from the bottom edge brings the buttons back.
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        val h = resources.displayMetrics.heightPixels
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> swipeStartY = if (e.rawY > h * 0.8f) e.rawY else -1f
+            MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                if (swipeStartY >= 0 && swipeStartY - e.rawY > dp(40)) { swipeStartY = -1f; showBar() }
+            }
+        }
+        if (bar.visibility == View.VISIBLE) scheduleHide()
+        return super.dispatchTouchEvent(e)
     }
 
     private fun hideBars() {
