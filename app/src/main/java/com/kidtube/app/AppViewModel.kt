@@ -18,6 +18,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var channels by mutableStateOf(store.channels)
     var feeds by mutableStateOf<Map<String, List<Video>>>(emptyMap())
     var loading by mutableStateOf(false)
+    var failedChannels by mutableStateOf(0)
+    var selected by mutableStateOf<String?>(null)
     var screen by mutableStateOf<Screen>(Screen.Home)
 
     // Parent area
@@ -45,13 +47,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val merged = feeds.toMutableMap()
             results.forEach { (id, v) -> if (v != null) merged[id] = v }
             feeds = merged
+            failedChannels = results.count { it.second == null }
             loading = false
         }
     }
 
-    fun openChannel(id: String) {
-        screen = Screen.ChannelPage(id)
-        if (apiKey.isNotBlank() && more[id] == null) loadMore(id)
+    fun selectChannel(id: String?) {
+        selected = id
+        if (id != null && apiKey.isNotBlank() && more[id] == null) loadMore(id)
     }
 
     fun videosFor(id: String): List<Video> = more[id] ?: feeds[id] ?: emptyList()
@@ -124,6 +127,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun updateChannels(list: List<Channel>) {
         store.channels = list
         channels = list
+        if (selected != null && list.none { it.id == selected }) selected = null
         feeds = feeds.filterKeys { k -> list.any { it.id == k } }
         refresh()
     }

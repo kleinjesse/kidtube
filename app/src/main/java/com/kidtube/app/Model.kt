@@ -14,7 +14,6 @@ data class Video(
 
 sealed interface Screen {
     data object Home : Screen
-    data class ChannelPage(val id: String) : Screen
     data class Player(val videos: List<Video>, val index: Int, val back: Screen) : Screen
     data object Parent : Screen
 }
