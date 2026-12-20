@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.KidTube" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+    </style>
+    <color name="ic_bg">#FF5A4FCF</color>
+</resources>

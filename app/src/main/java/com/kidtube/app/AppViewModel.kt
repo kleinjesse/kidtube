@@ -1,0 +1,121 @@
+package com.kidtube.app
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+    val store = Store(app)
+
+    var channels by mutableStateOf(store.channels)
+    var feeds by mutableStateOf<Map<String, List<Video>>>(emptyMap())
+    var loading by mutableStateOf(false)
+    var screen by mutableStateOf<Screen>(Screen.Home)
+
+    // Parent area
+    var pinPrompt by mutableStateOf(false)
+    var importBusy by mutableStateOf(false)
+    var importMessage by mutableStateOf<String?>(null)
+    var importPreview by mutableStateOf<ImportPreview?>(null)
+    var apiKey by mutableStateOf(store.apiKey)
+
+    // Full upload lists (only when an API key is set)
+    var more by mutableStateOf<Map<String, List<Video>>>(emptyMap())
+    private var nextTokens = mutableMapOf<String, String?>()
+    var hasMore by mutableStateOf<Set<String>>(emptySet())
+
+    init { refresh() }
+
+    fun refresh() {
+        val list = channels
+        if (list.isEmpty()) { feeds = emptyMap(); return }
+        viewModelScope.launch {
+            loading = true
+            val results = list.map { ch ->
+                async(Dispatchers.IO) { ch.id to runCatching { YouTube.feed(ch.id).videos }.getOrNull() }
+            }.awaitAll()
+            val merged = feeds.toMutableMap()
+            results.forEach { (id, v) -> if (v != null) merged[id] = v }
+            feeds = merged
+            loading = false
+        }
+    }
+
+    fun openChannel(id: String) {
+        screen = Screen.ChannelPage(id)
+        if (apiKey.isNotBlank() && more[id] == null) loadMore(id)
+    }
+
+    fun videosFor(id: String): List<Video> = more[id] ?: feeds[id] ?: emptyList()
+
+    fun loadMore(id: String) {
+        val ch = channels.firstOrNull { it.id == id } ?: return
+        if (apiKey.isBlank()) return
+        viewModelScope.launch {
+            val page = runCatching {
+                withContext(Dispatchers.IO) { YouTube.uploads(id, ch.title, apiKey, nextTokens[id]) }
+            }.getOrNull() ?: return@launch
+            more = more + (id to ((more[id] ?: emptyList()) + page.videos))
+            nextTokens[id] = page.next
+            hasMore = if (page.next != null) hasMore + id else hasMore - id
+        }
+    }
+
+    fun saveApiKey(k: String) {
+        store.apiKey = k
+        apiKey = store.apiKey
+        more = emptyMap(); nextTokens.clear(); hasMore = emptySet()
+    }
+
+    // ---- Whitelist import ----
+    fun startImport(text: String) {
+        viewModelScope.launch {
+            importBusy = true; importMessage = null
+            val parsed = WhitelistParser.parse(text)
+            if (parsed.refs.isEmpty()) {
+                importMessage = "No channels found in that document. Use channel IDs (UC…), @handles or youtube.com channel links, one per line."
+            } else {
+                val r = YouTube.resolve(parsed.refs)
+                importPreview = ImportPreview(r.channels, r.failed + parsed.unrecognized.map { "Ignored line: $it" })
+            }
+            importBusy = false
+        }
+    }
+
+    fun startImportFromUrl(url: String) {
+        viewModelScope.launch {
+            importBusy = true; importMessage = null
+            val text = runCatching {
+                withContext(Dispatchers.IO) { YouTube.httpGet(WhitelistParser.exportUrl(url)) }
+            }.getOrNull()
+            importBusy = false
+            if (text == null) importMessage = "Couldn't download that link. Is it shared as \"anyone with the link can view\"?"
+            else startImport(text)
+        }
+    }
+
+    fun applyImport(replace: Boolean) {
+        val p = importPreview ?: return
+        val list = if (replace) p.channels else (channels + p.channels).distinctBy { it.id }
+        updateChannels(list)
+        importPreview = null
+        importMessage = "Whitelist now has ${list.size} channels."
+    }
+
+    fun updateChannels(list: List<Channel>) {
+        store.channels = list
+        channels = list
+        feeds = feeds.filterKeys { k -> list.any { it.id == k } }
+        refresh()
+    }
+
+    fun removeChannel(id: String) = updateChannels(channels.filter { it.id != id })
+}

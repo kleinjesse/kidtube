@@ -1,0 +1,5 @@
+# One channel per line. IDs, @handles and youtube.com links all work.
+# Anything else on the line (names, notes) is ignored.
+@NationalGeographic
+https://www.youtube.com/@SciShow
+https://www.youtube.com/channel/UCX6OQ3DkcsbYNE6H8uQQuVA
