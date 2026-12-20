@@ -35,3 +35,7 @@ Down = next video, Up = previous, Back = exit.
 
 ## Build from source
 Open in Android Studio, or `ANDROID_HOME=... ./gradlew assembleDebug`. Kotlin + Jetpack Compose, minSdk 26.
+
+## Downloads
+- App (APK): https://github.com/kleinjesse/kidtube/raw/main/KidTube.apk
+- Whitelist for the app's "From link" box: https://raw.githubusercontent.com/kleinjesse/kidtube/main/FilterTube-whitelist.txt
