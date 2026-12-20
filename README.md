@@ -44,3 +44,7 @@ Open in Android Studio, or `ANDROID_HOME=... ./gradlew assembleDebug`. Kotlin + 
 Add one line to your whitelist document and the app stores the key on the device when you import it:
 `apikey: AIza...`
 Use this only in a document you keep private (not this public repo).
+
+## Google TV install (short link)
+In the Downloader app, type: `github.com/kleinjesse/kidtube/raw/main/tv.apk`
+(`tv.apk` is always a copy of the newest build.)
