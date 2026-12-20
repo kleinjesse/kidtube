@@ -83,7 +83,7 @@ fun ParentScreen(vm: AppViewModel) {
                 color = Color(0xFFBBBBBB))
         }
         item {
-            var key by remember { mutableStateOf(vm.apiKey) }
+            var key by remember(vm.apiKey) { mutableStateOf(vm.apiKey) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(key, { key = it }, label = { Text("API key") }, singleLine = true, modifier = Modifier.weight(1f))
                 Button(onClick = { vm.saveApiKey(key) }) { Text("Save") }

@@ -80,7 +80,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             importBusy = true; importMessage = null
             // Optional line in the document:  apikey: AIza...   (saved on this device)
-            val keyMatch = Regex("(?i)api[ _-]?key\\s*[:=]\\s*[\"'\\u201c\\u201d]?(AIza[A-Za-z0-9_-]{30,})").find(text)
+            val keyMatch = Regex("(?i)api[ _-]?key\\s*[:=]\\s*[\"'\\u201c\\u201d]?([A-Za-z0-9_.-]{25,})").find(text)
             keyMatch?.let { saveApiKey(it.groupValues[1]) }
             val parsed = WhitelistParser.parse(text)
             if (parsed.refs.isEmpty()) {
