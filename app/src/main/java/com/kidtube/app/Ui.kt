@@ -45,10 +45,11 @@ val CardBg = Color(0xFF1E1E2A)
 fun KidTubeApp(vm: AppViewModel) {
     MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF8C84FF), background = Bg, surface = Bg)) {
         Surface(Modifier.fillMaxSize(), color = Bg) {
-            when (val s = vm.screen) {
+            Box(Modifier.fillMaxSize().systemBarsPadding()) {
+            when (vm.screen) {
                 Screen.Home -> HomeScreen(vm)
-                is Screen.Player -> PlayerScreen(s.videos, s.index) { vm.screen = s.back }
                 Screen.Parent -> ParentScreen(vm)
+            }
             }
             if (vm.pinPrompt) PinGate(vm)
         }
@@ -95,6 +96,7 @@ fun VideoTile(v: Video, onClick: () -> Unit, modifier: Modifier = Modifier) {
 
 @Composable
 fun HomeScreen(vm: AppViewModel) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     var searching by remember { mutableStateOf(false) }
     var q by remember { mutableStateOf("") }
     val sel = vm.selected
@@ -167,7 +169,7 @@ fun HomeScreen(vm: AppViewModel) {
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
             ) {
                 items(list, key = { it.id }) { v ->
-                    VideoTile(v, { vm.screen = Screen.Player(list, list.indexOf(v), Screen.Home) })
+                    VideoTile(v, { ctx.startActivity(PlayerActivity.intent(ctx, list.map { it.id }, list.indexOf(v))) })
                 }
                 if (sel != null && sel in vm.hasMore && q.isBlank()) {
                     item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
