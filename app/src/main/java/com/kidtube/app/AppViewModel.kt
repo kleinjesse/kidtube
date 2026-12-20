@@ -92,14 +92,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun startImportFromUrl(url: String) {
+    fun startImportFromUrl(input: String) {
         viewModelScope.launch {
             importBusy = true; importMessage = null
-            val text = runCatching {
+            var url = input.trim()
+            if (!url.startsWith("http", ignoreCase = true)) url = "https://$url"
+            // github.com/<user>/<repo>/blob/<branch>/<file>  ->  raw file
+            Regex("^https://github\\.com/([^/]+)/([^/]+)/blob/(.+)$").find(url)?.let {
+                url = "https://raw.githubusercontent.com/${it.groupValues[1]}/${it.groupValues[2]}/${it.groupValues[3]}"
+            }
+            val result = runCatching {
                 withContext(Dispatchers.IO) { YouTube.httpGet(WhitelistParser.exportUrl(url)) }
-            }.getOrNull()
+            }
             importBusy = false
-            if (text == null) importMessage = "Couldn't download that link. Is it shared as \"anyone with the link can view\"?"
+            val text = result.getOrNull()
+            if (text == null) importMessage = "Couldn't download that link (${result.exceptionOrNull()?.message}). Check the spelling - web addresses are case-sensitive - or use \"Built-in list\"."
             else startImport(text)
         }
     }

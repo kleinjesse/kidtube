@@ -56,6 +56,9 @@ fun ParentScreen(vm: AppViewModel) {
                 Button(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !vm.importBusy) { Text("Choose file") }
                 Button(onClick = { showUrl = true }, enabled = !vm.importBusy) { Text("From link") }
                 Button(onClick = { showPaste = true }, enabled = !vm.importBusy) { Text("Paste text") }
+                Button(onClick = {
+                    vm.startImport(ctx.assets.open("whitelist.txt").bufferedReader().use { it.readText() })
+                }, enabled = !vm.importBusy) { Text("Built-in list") }
             }
         }
         if (vm.importBusy) item { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(24.dp)); Spacer(Modifier.width(12.dp)); Text("Looking up channels…") } }
